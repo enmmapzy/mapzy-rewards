@@ -1,0 +1,43 @@
+<!DOCTYPE html><html lang="en"><head>
+<title>Mapzy Rewards — loyalty program for restaurants</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css"><link rel="icon" href="/favicon.svg">
+<style>
+.hero{background:var(--deep);color:#fff;min-height:100vh;display:grid;align-items:center}
+.wrap{max-width:1240px;margin:auto;padding:40px 20px;display:grid;gap:40px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));align-items:center}
+.hero h1{font-size:clamp(36px,5vw,56px);line-height:1.05}.hero h1 b{color:var(--g)}
+.hero p{color:#b8cdc1;font-size:18px;max-width:560px}
+.feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:26px}
+.feat div{background:#0f2419;border:1px solid #1f3a2b;border-radius:14px;padding:14px;font-size:14px;color:#cfe0d6}.feat b{color:#fff;display:block;font-size:15px}
+.login{color:var(--ink)}
+</style></head><body>
+<section class="hero"><div class="wrap">
+<div>
+<a class="logo" href="/">map<b>z</b>y<small>be found · be chosen</small></a>
+<h1 style="margin-top:36px">Turn first-time diners into <b>regulars.</b></h1>
+<p>Mapzy Rewards is a points-based loyalty program for restaurants. Guests join by scanning a QR code, earn points on every bill and come back for rewards. Owners get a live dashboard and a daily report in their inbox.</p>
+<div class="feat">
+<div><b>QR sign-up</b>Guests join from the table in 10 seconds</div>
+<div><b>Counter app</b>Staff add points with just a phone number</div>
+<div><b>Tiers & rewards</b>Silver, Gold, Platinum — your rules</div>
+<div><b>Daily email report</b>Visits, revenue and top guests every night</div>
+</div>
+</div>
+<form class="card login" id="f">
+<h2 id="lt">Log in</h2><p class="mute small" id="ls">Restaurant owners, staff and Mapzy admins.</p>
+<label for="em">Email</label><input id="em" type="email" autocomplete="username" required>
+<label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>
+<button style="width:100%;margin-top:18px">Log in</button>
+<p class="small mute" style="margin-top:16px">Want Mapzy Rewards for your restaurant? Write to <a href="mailto:info@mapzy.ai">info@mapzy.ai</a> or call +91 99711 85775.</p>
+</form>
+</div></section>
+<script src="/common.js"></script>
+<script>
+{
+api('/api/me').then(({user})=>{ if(user){ if(user.role==='admin') location.href='/admin'; } }).catch(()=>{});
+$('#f').addEventListener('submit',async e=>{e.preventDefault();
+ try{const r=await api('/api/login',{body:{email:$('#em').value,password:$('#pw').value}});location.href=r.redirect}catch(err){toast(err.message,true)}});
+}
+</script></body></html>

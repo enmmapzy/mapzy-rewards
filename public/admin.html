@@ -1,0 +1,38 @@
+<!DOCTYPE html><html lang="en"><head><title>Mapzy Rewards — Admin</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css"><link rel="icon" href="/favicon.svg">
+</head><body>
+<header><div class="top">
+<a class="logo" href="/admin">map<b>z</b>y<small>be found · be chosen</small></a><span class="pill">Rewards · Admin</span>
+<div class="sp"></div><div class="who" id="who"></div><button class="ghost" id="out">Log out</button>
+</div></header>
+<main>
+<div class="row between" style="margin-bottom:18px"><div><h1>Restaurants</h1><p class="mute">Every restaurant on Mapzy Rewards gets its own dashboard link, guest page and QR codes.</p></div><button id="add">+ Add restaurant</button></div>
+<div class="kpis" id="k"></div>
+<div class="card" style="margin-top:16px"><div class="scroll"><table class="stack"><thead><tr><th>Restaurant</th><th>Owner</th><th>Plan</th><th>Members</th><th>Visits (30d)</th><th>Revenue (30d)</th><th>Status</th><th>Links</th></tr></thead><tbody id="rows"><tr><td colspan="8" class="mute">Loading…</td></tr></tbody></table></div></div>
+</main>
+<div id="dlg"></div>
+<script src="/common.js"></script>
+<script>
+{
+let base='';
+async function load(){
+ let d;try{d=await api('/api/admin/restaurants')}catch(e){if(e.status===401||e.status===403){location.href='/';return}toast(e.message,true);return}
+ base=d.base;const R=d.restaurants;
+ $('#k').innerHTML=[['hero',R.length,'restaurants'],['',R.filter(r=>r.active).length,'active'],['',num(R.reduce((a,r)=>a+r.members,0)),'loyalty members'],['',inr(R.reduce((a,r)=>a+r.revenue30,0)),'member revenue, 30 days']].map(([c,v,l])=>'<div class="kpi '+c+'"><b>'+v+'</b><span>'+l+'</span></div>').join('');
+ $('#rows').innerHTML=R.map(r=>'<tr><td><b>'+esc(r.name)+'</b><br><span class="small mute">'+esc(r.area)+' · since '+fdate(r.created)+'</span></td><td>'+esc(r.owner_email||'—')+'</td><td><select data-plan="'+r.id+'" aria-label="Plan">'+['trial','basic','pro','enterprise'].map(p=>'<option '+(p===r.plan?'selected':'')+'>'+p+'</option>').join('')+'</select></td><td>'+num(r.members)+'</td><td>'+num(r.visits30)+'</td><td>'+inr(r.revenue30)+'</td><td><button class="'+(r.active?'ghost':'danger')+'" data-act="'+r.id+'" data-on="'+(r.active?0:1)+'">'+(r.active?'Active':'Paused')+'</button></td><td class="row"><a class="btn ghost" href="/r/'+esc(r.slug)+'">Dashboard</a><a class="btn ghost" href="/g/'+esc(r.slug)+'" target="_blank" rel="noopener">Guest page</a></td></tr>').join('')||'<tr><td colspan="8" class="mute">No restaurants yet — add your first one.</td></tr>';
+}
+api('/api/me').then(({user})=>{if(!user||user.role!=='admin'){location.href='/';return}$('#who').textContent=user.email;load()});
+$('#out').onclick=async()=>{await api('/api/logout',{method:'POST'});location.href='/'};
+document.addEventListener('change',async e=>{const id=e.target.dataset.plan;if(!id)return;try{await api('/api/admin/restaurants/'+id,{method:'PATCH',body:{plan:e.target.value}});toast('Plan updated')}catch(err){toast(err.message,true)}});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;try{await api('/api/admin/restaurants/'+b.dataset.act,{method:'PATCH',body:{active:+b.dataset.on}});toast(+b.dataset.on?'Restaurant activated':'Restaurant paused');load()}catch(err){toast(err.message,true)}});
+$('#add').onclick=()=>{$('#dlg').innerHTML='<div class="dlg"><form class="card" id="nf"><h2>Add a restaurant</h2><p class="small mute">Creates the restaurant, its owner login, a ready-made rewards program and its links.</p><label for="n1">Restaurant name</label><input id="n1" required maxlength="80"><label for="n2">Location</label><input id="n2" placeholder="Sector 29, Gurugram" maxlength="100"><label for="n6">Link name (optional)</label><input id="n6" placeholder="spice-route-gurugram" maxlength="40"><label for="n3">Owner name</label><input id="n3"><label for="n4">Owner email (login + daily reports)</label><input id="n4" type="email" required><label for="n5">Owner password (min 8 characters)</label><input id="n5" minlength="8" required><label for="n7">Plan</label><select id="n7"><option>trial</option><option>basic</option><option>pro</option><option>enterprise</option></select><div class="row" style="margin-top:18px"><button>Create restaurant</button><button type="button" class="ghost" id="cx">Cancel</button></div></form></div>';
+ $('#cx').onclick=()=>$('#dlg').innerHTML='';$('#n1').focus();
+ $('#nf').onsubmit=async ev=>{ev.preventDefault();try{const r=await api('/api/admin/restaurants',{body:{name:$('#n1').value,area:$('#n2').value,slug:$('#n6').value,ownerName:$('#n3').value,ownerEmail:$('#n4').value,ownerPassword:$('#n5').value,plan:$('#n7').value}});
+  $('#dlg').innerHTML='<div class="dlg"><div class="card"><h2>Restaurant created ✅</h2><p class="mute">Share these with the owner:</p><label>Owner dashboard (login)</label><div class="link"><span>'+esc(r.dashboard)+'</span><button class="ghost" data-copy="'+esc(r.dashboard)+'">Copy</button></div><label>Guest page (for the QR code)</label><div class="link"><span>'+esc(r.guest)+'</span><button class="ghost" data-copy="'+esc(r.guest)+'">Copy</button></div><div class="row" style="margin-top:18px"><a class="btn" href="/r/'+esc(r.slug)+'">Open dashboard</a><button class="ghost" id="cx2">Done</button></div></div></div>';
+  $('#cx2').onclick=()=>$('#dlg').innerHTML='';load()}catch(err){toast(err.message,true)}}};
+document.addEventListener('click',e=>{const c=e.target.closest('[data-copy]');if(c)copyText(c.dataset.copy,'Link copied')});
+}
+</script></body></html>

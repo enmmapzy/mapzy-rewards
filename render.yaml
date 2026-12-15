@@ -1,0 +1,39 @@
+# One-click deploy on Render: https://render.com/deploy?repo=<your GitHub repo URL>
+services:
+  - type: web
+    name: mapzy-rewards
+    runtime: node
+    plan: starter            # a persistent disk needs a paid plan (~$7/month)
+    region: singapore
+    buildCommand: npm install --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /api/me
+    disk:
+      name: mapzy-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: DATA_DIR
+        value: /data
+      - key: TZ
+        value: Asia/Kolkata
+      - key: NODE_VERSION
+        value: "20"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: BASE_URL
+        sync: false          # e.g. https://rewards.mapzy.ai
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SMTP_HOST
+        value: smtp.titan.email
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false
