@@ -421,6 +421,7 @@ app.get('/admin', page('admin.html'));
 app.get(['/b/:slug', '/r/:slug'], page('app.html'));
 app.get('/g/:slug', page('guest.html'));
 app.get('/me', page('me.html'));
+app.get('/demo', page('demo.html'));   // clickable sales walkthrough on sample data
 app.get('/api/categories', (req, res) => res.json({ categories: CATEGORIES }));
 app.get('/api/public/r/:slug', (req, res) => {
   const r = db.prepare('SELECT name, area, slug, category FROM restaurants WHERE slug=?').get(req.params.slug);

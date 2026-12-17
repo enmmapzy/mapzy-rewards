@@ -16,6 +16,7 @@ A multi-business loyalty platform: restaurants, cafés, salons, spas, gyms, jewe
 | `/g/<business>` | Customers (public) | Opens from the QR code: join with phone + email, see points here. Returning customers confirm with an OTP |
 | `/me` | Customers | **Unified wallet** — total points and every business they've joined. Sign in with phone or email + OTP |
 | `/c/<token>` | Customers | Personal link sent in every SMS/email — opens their wallet on any device |
+| `/demo` | Sales team | Clickable walkthrough of the whole platform on sample data — share it with prospects |
 | `/qr/<business>.png` / `.svg` | Printing | QR code images. `?src=table` tags where the QR was placed |
 
 **One customer, every business:** customers are stored once (by mobile number). When a customer joins a second business, the counter shows they're already a Mapzy Rewards customer and pre-fills their name; the wallet adds up points from every business. Each business keeps its own points balance and rewards (a salon's points buy salon rewards), and the wallet shows the total and the rewards ready at each one.
