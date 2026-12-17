@@ -319,8 +319,10 @@ app.post('/api/c/otp', limit('otp', 5, 10 * 60e3), (req, res) => {
   if (!c) return bad(res, byEmail ? 'No rewards found for this email yet' : 'No rewards found for this number yet', 404);
   const code = String(crypto.randomInt(100000, 1000000)), key = 'c' + c.id;
   db.prepare('INSERT OR REPLACE INTO otps (key,hash,expires,tries) VALUES (?,?,?,0)').run(key, hashCode(key, code), now() + 10 * 60e3);
-  notify('otp', { customer: c, business: null, data: { otp: code, via: byEmail ? 'email' : 'sms' } });
-  const mask = byEmail ? c.email.replace(/^(.).*(@.*)$/, '$1•••$2') : '••••••' + c.phone.slice(-4);
+  const smsOn = ['msg91', 'fast2sms', 'twilio'].includes(String(process.env.SMS_PROVIDER || '').toLowerCase());
+  const via = byEmail || (!smsOn && process.env.SMTP_HOST && c.email) ? 'email' : 'sms';   // no SMS service yet → email the code
+  notify('otp', { customer: c, business: null, data: { otp: code, via } });
+  const mask = via === 'email' ? c.email.replace(/^(.).*(@.*)$/, '$1•••$2') : '••••••' + c.phone.slice(-4);
   res.json({ sent: true, to: mask, ...(devCodes ? { devCode: code } : {}) });
 });
 app.post('/api/c/verify', limit('otp-verify', 10, 10 * 60e3), (req, res) => {

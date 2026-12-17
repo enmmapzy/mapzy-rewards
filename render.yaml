@@ -40,7 +40,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: SMS_PROVIDER
-        value: msg91
+        sync: false          # msg91, fast2sms or twilio
       - key: MSG91_AUTHKEY
         sync: false
       - key: MSG91_TEMPLATE_OTP
