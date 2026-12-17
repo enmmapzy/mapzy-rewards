@@ -37,3 +37,19 @@ services:
         sync: false
       - key: MAIL_FROM
         sync: false
+      - key: NODE_ENV
+        value: production
+      - key: SMS_PROVIDER
+        value: msg91
+      - key: MSG91_AUTHKEY
+        sync: false
+      - key: MSG91_TEMPLATE_OTP
+        sync: false
+      - key: MSG91_TEMPLATE_JOIN
+        sync: false
+      - key: MSG91_TEMPLATE_EARN
+        sync: false
+      - key: MSG91_TEMPLATE_REDEEM
+        sync: false
+      - key: MSG91_TEMPLATE_BONUS
+        sync: false

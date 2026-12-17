@@ -1,28 +1,15 @@
 // Daily email reports. Sent by SMTP (Gmail, Google Workspace, Titan or any provider).
 // If SMTP is not configured, emails are written to data/outbox/ so you can preview them.
-const nodemailer = require('nodemailer');
 const fs = require('fs');
 const path = require('path');
 const { db } = require('./db');
+const { mailer } = require('./notify');
 
 const DAY = 864e5;
 const inr = n => '₹' + Math.round(n || 0).toLocaleString('en-IN');
 const num = n => Math.round(n || 0).toLocaleString('en-IN');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-let transport = null;
-function mailer() {
-  if (transport !== null) return transport;
-  if (!process.env.SMTP_HOST) return (transport = false);
-  transport = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: +(process.env.SMTP_PORT || 465),
-    secure: (process.env.SMTP_PORT || '465') === '465',
-    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
-  });
-  return transport;
-}
 
 function stats(rid, start, end) {
   const q = (sql, ...a) => db.prepare(sql).get(rid, ...a);
@@ -52,7 +39,7 @@ function buildReport(r, date = new Date()) {
 <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
 <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fff;border-radius:16px;overflow:hidden">
 <tr><td style="background:#07140d;padding:22px 26px;color:#fff">
-<div style="font-size:26px;font-weight:800;letter-spacing:-1px">map<span style="color:#16B269">z</span>y <span style="font-size:13px;background:#16B269;border-radius:99px;padding:3px 10px;vertical-align:middle;letter-spacing:0">Rewards</span></div>
+<img src="${esc(process.env.BASE_URL || '')}/mapzy-logo.png" width="150" alt="mapzy" style="display:block;border:0">
 <div style="margin-top:14px;font-size:20px;font-weight:700">${esc(r.name)} — daily report</div>
 <div style="font-size:13px;color:#9fb8aa">${esc(dateStr)}</div></td></tr>
 <tr><td style="padding:22px 26px">
@@ -63,9 +50,9 @@ function buildReport(r, date = new Date()) {
 <div style="font-size:14px;line-height:1.7">${num(week.visits)} member visits · ${inr(week.revenue)} member revenue · ${num(week.joins)} new members · ${num(week.redeems)} rewards redeemed<br>Repeat guests (2+ visits): <b>${repeat}%</b></div>
 ${top.length ? `<div style="font-size:15px;font-weight:700;margin:22px 0 6px">Top guests today</div><table width="100%" style="font-size:14px">${top.map(t => `<tr><td style="padding:6px 0;border-top:1px solid #e2e9e5">${esc(t.name)}</td><td align="right" style="border-top:1px solid #e2e9e5">${inr(t.amt)} · +${num(t.pts)} pts</td></tr>`).join('')}</table>` : ''}
 ${bdays.length ? `<div style="font-size:15px;font-weight:700;margin:22px 0 6px">🎂 Birthdays tomorrow</div><div style="font-size:14px">${bdays.map(b => esc(b.name) + ' (' + esc(b.phone) + ')').join(', ')}</div>` : ''}
-<div style="margin-top:26px"><a href="${esc((process.env.BASE_URL || '') + '/r/' + r.slug)}" style="background:#16B269;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:700;display:inline-block">Open dashboard</a></div>
+<div style="margin-top:26px"><a href="${esc((process.env.BASE_URL || '') + '/b/' + r.slug)}" style="background:#16B269;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:700;display:inline-block">Open dashboard</a></div>
 </td></tr>
-<tr><td style="padding:16px 26px;background:#f6f8f7;font-size:12px;color:#6b7b72">Mapzy Rewards by ENM Technologies Pvt. Ltd. · info@mapzy.ai · You get this because daily reports are switched on in Reports settings.</td></tr>
+<tr><td style="padding:16px 26px;background:#f6f8f7;font-size:12px;color:#6b7b72">Mapzy Rewards by ENM Technologies Pvt. Ltd. · info@mapzy.ai · You get this because daily reports are on in Reports settings.</td></tr>
 </table></td></tr></table></body></html>`;
   const subject = `${r.name} · ${num(today.visits)} member visits, ${inr(today.revenue)} today — Mapzy Rewards`;
   return { subject, html, day: dayKey(start) };

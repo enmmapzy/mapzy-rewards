@@ -1,38 +1,53 @@
-// Adds a sample restaurant with guests and visits, for sales demos.
-// Usage: npm run seed-demo    → login demo@mapzy.ai / Demo@12345 at /r/spice-route-demo
+// Adds sample businesses (restaurant, salon, gym) that share customers — for sales demos.
+// Usage: npm run seed-demo
+//   Owners: demo@mapzy.ai / Demo@12345 (Spice Route), salon@mapzy.ai / Demo@12345, gym@mapzy.ai / Demo@12345
+//   Customer wallet: /me → sign in with 9810012345 (test-mode code is shown on screen)
 const bcrypt = require('bcryptjs');
-const { db, DEFAULT_SETTINGS } = require('./db');
+const { db, DEFAULT_SETTINGS, newToken } = require('./db');
 
-const slug = 'spice-route-demo';
-if (db.prepare('SELECT 1 FROM restaurants WHERE slug=?').get(slug)) { console.log('Demo restaurant already exists: /r/' + slug); process.exit(0); }
+if (db.prepare("SELECT 1 FROM restaurants WHERE slug='spice-route-demo'").get()) { console.log('Demo data already exists.'); process.exit(0); }
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const s = DEFAULT_SETTINGS(), DAY = 864e5, now = Date.now();
-const tierOf = spend => { let t = s.tiers[0]; for (const x of s.tiers) if (spend >= x.min) t = x; return t; };
+const DAY = 864e5, now = Date.now(), pass = bcrypt.hashSync('Demo@12345', 10);
+const tierOf = (s, spend) => { let t = s.tiers[0]; for (const x of s.tiers) if (spend >= x.min) t = x; return t; };
+
+const BIZ = [
+  { slug: 'spice-route-demo', name: 'Spice Route Kitchen', area: 'Sector 29, Gurugram', category: 'restaurant', owner: 'demo@mapzy.ai', n: 28, bill: [600, 3400] },
+  { slug: 'glow-salon-demo', name: 'Glow Unisex Salon', area: 'Golf Course Road, Gurugram', category: 'salon', owner: 'salon@mapzy.ai', n: 18, bill: [500, 4500] },
+  { slug: 'iron-house-demo', name: 'Iron House Fitness', area: 'DLF Phase 4, Gurugram', category: 'gym', owner: 'gym@mapzy.ai', n: 14, bill: [1500, 6000] }
+];
+const people = ['Aarav Mehta', 'Priya Sharma', 'Rohan Gupta', 'Ananya Singh', 'Vikram Malhotra', 'Ishita Kapoor', 'Karan Verma', 'Neha Arora', 'Siddharth Jain', 'Tanvi Bansal', 'Arjun Nair', 'Meera Iyer', 'Kabir Khanna', 'Riya Chopra', 'Aditya Rao', 'Sneha Patel', 'Rahul Bhatia', 'Pooja Saxena', 'Nikhil Ahuja', 'Kavya Reddy', 'Manav Sethi', 'Diya Agarwal', 'Yash Thakur', 'Simran Gill', 'Dev Malik', 'Aisha Khan', 'Kunal Batra', 'Sara Dsouza'];
 
 db.transaction(() => {
-  const rid = db.prepare(`INSERT INTO restaurants (slug,name,area,settings,report_emails,plan,created) VALUES (?,?,?,?,?,?,?)`)
-    .run(slug, 'Spice Route Kitchen (Demo)', 'Sector 29, Gurugram', JSON.stringify(s), 'demo@mapzy.ai', 'pro', now - 90 * DAY).lastInsertRowid;
-  db.prepare(`INSERT INTO users (rid,email,name,pass,role,created) VALUES (?,?,?,?,?,?)`).run(rid, 'demo@mapzy.ai', 'Demo Owner', bcrypt.hashSync('Demo@12345', 10), 'owner', now);
-  const names = ['Aarav Mehta', 'Priya Sharma', 'Rohan Gupta', 'Ananya Singh', 'Vikram Malhotra', 'Ishita Kapoor', 'Karan Verma', 'Neha Arora', 'Siddharth Jain', 'Tanvi Bansal', 'Arjun Nair', 'Meera Iyer', 'Kabir Khanna', 'Riya Chopra', 'Aditya Rao', 'Sneha Patel', 'Rahul Bhatia', 'Pooja Saxena', 'Nikhil Ahuja', 'Kavya Reddy', 'Manav Sethi', 'Diya Agarwal', 'Yash Thakur', 'Simran Gill', 'Dev Malik', 'Aisha Khan', 'Kunal Batra', 'Sara Dsouza'];
-  const srcs = ['qr:table', 'qr:table', 'qr:counter', 'qr:instagram', 'counter', 'counter'];
-  const insM = db.prepare(`INSERT INTO members (rid,phone,name,bday,points,spend,visits,source,joined,last) VALUES (?,?,?,?,?,?,?,?,?,?)`);
-  const insT = db.prepare(`INSERT INTO txns (rid,mid,type,pts,amount,note,at) VALUES (?,?,?,?,?,?,?)`);
-  names.forEach((name, i) => {
-    const joinD = 3 + Math.floor(rnd() * 85), visits = 1 + Math.floor(rnd() * rnd() * 12);
+  // shared customers — the first one has a fixed number so you can sign in to the wallet
+  const cust = people.map((name, i) => {
+    const phone = i === 0 ? '9810012345' : String(9810000000 + Math.floor(rnd() * 89999999));
+    const email = name.toLowerCase().replace(/[^a-z]+/g, '.') + '@example.com';
+    const id = db.prepare('INSERT INTO customers (phone,email,name,token,created) VALUES (?,?,?,?,?)').run(phone, email, name, newToken(), now - 120 * DAY).lastInsertRowid;
     const month = i < 3 ? new Date().getMonth() + 1 : 1 + Math.floor(rnd() * 12);
-    const bday = `199${Math.floor(rnd() * 9)}-${String(month).padStart(2, '0')}-${String(1 + Math.floor(rnd() * 27)).padStart(2, '0')}`;
-    const joined = now - joinD * DAY;
-    const mid = insM.run(rid, String(9810000000 + Math.floor(rnd() * 89999999)), name, bday, 0, 0, 0, srcs[i % srcs.length], joined, joined).lastInsertRowid;
-    let points = s.welcome, spend = 0, last = joined;
-    insT.run(rid, mid, 'join', s.welcome, 0, 'Welcome bonus', joined);
-    const days = Array.from({ length: visits }, () => Math.floor(rnd() * joinD)).sort((a, b) => b - a);
-    days.forEach((d, j) => {
-      const bill = Math.round((600 + rnd() * 3400) / 10) * 10, t = tierOf(spend), p = Math.floor(bill / 100 * s.rate * t.mult);
-      last = now - d * DAY - j * 3600e3; points += p; spend += bill;
-      insT.run(rid, mid, 'earn', p, bill, `${t.name} ×${t.mult}`, last);
-      if (points >= 400 && rnd() < 0.35) { points -= 400; insT.run(rid, mid, 'redeem', -400, 0, 'Free main course', last + 600e3); }
-    });
-    db.prepare('UPDATE members SET points=?, spend=?, visits=?, last=? WHERE id=?').run(points, spend, visits, last, mid);
+    return { id, phone, email, name, bday: `199${Math.floor(rnd() * 9)}-${String(month).padStart(2, '0')}-${String(1 + Math.floor(rnd() * 27)).padStart(2, '0')}` };
   });
+  const srcs = ['qr:table', 'qr:table', 'qr:counter', 'qr:instagram', 'counter', 'counter'];
+  for (const b of BIZ) {
+    const s = DEFAULT_SETTINGS(b.category);
+    const rid = db.prepare(`INSERT INTO restaurants (slug,name,area,category,settings,report_emails,plan,created) VALUES (?,?,?,?,?,?,?,?)`)
+      .run(b.slug, b.name, b.area, b.category, JSON.stringify(s), b.owner, 'pro', now - 100 * DAY).lastInsertRowid;
+    db.prepare(`INSERT INTO users (rid,email,name,pass,role,created) VALUES (?,?,?,?,?,?)`).run(rid, b.owner, 'Demo Owner', pass, 'owner', now);
+    const insT = db.prepare(`INSERT INTO txns (rid,mid,type,pts,amount,note,at) VALUES (?,?,?,?,?,?,?)`);
+    cust.slice(0, b.n).forEach((c, i) => {
+      const joinD = 3 + Math.floor(rnd() * 85), visits = 1 + Math.floor(rnd() * rnd() * (b.category === 'gym' ? 6 : 12)), joined = now - joinD * DAY;
+      const mid = db.prepare(`INSERT INTO members (rid,cid,phone,email,name,bday,points,source,joined,last) VALUES (?,?,?,?,?,?,?,?,?,?)`).run(rid, c.id, c.phone, c.email, c.name, c.bday, 0, srcs[i % srcs.length], joined, joined).lastInsertRowid;
+      let points = s.welcome, spend = 0, last = joined;
+      insT.run(rid, mid, 'join', s.welcome, 0, 'Welcome bonus', joined);
+      Array.from({ length: visits }, () => Math.floor(rnd() * joinD)).sort((a, z) => z - a).forEach((d, j) => {
+        const bill = Math.round((b.bill[0] + rnd() * (b.bill[1] - b.bill[0])) / 10) * 10, t = tierOf(s, spend), p = Math.floor(bill / 100 * s.rate * t.mult);
+        last = now - d * DAY - j * 3600e3; points += p; spend += bill;
+        insT.run(rid, mid, 'earn', p, bill, `${t.name} ×${t.mult}`, last);
+        const rw = s.rewards[1];
+        if (points >= rw.cost && rnd() < 0.35) { points -= rw.cost; insT.run(rid, mid, 'redeem', -rw.cost, 0, rw.name, last + 600e3); }
+      });
+      db.prepare('UPDATE members SET points=?, spend=?, visits=?, last=? WHERE id=?').run(points, spend, visits, last, mid);
+    });
+  }
 })();
-console.log('Demo restaurant created → /r/' + slug + '  (login demo@mapzy.ai / Demo@12345)');
+console.log('Demo businesses created: /b/spice-route-demo, /b/glow-salon-demo, /b/iron-house-demo (password Demo@12345)');
+console.log('Customer wallet demo: /me → 9810012345');

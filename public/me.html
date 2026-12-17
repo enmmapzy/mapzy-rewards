@@ -1,0 +1,51 @@
+<!DOCTYPE html><html lang="en"><head><title>My rewards — Mapzy</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css"><link rel="icon" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png">
+<meta name="theme-color" content="#07140d">
+<style>
+.hero2{background:var(--deep);color:#fff}.hero2 .in{max-width:900px;margin:auto;padding:18px 20px 28px}
+.hero2 img{height:40px}.total{font-size:clamp(44px,9vw,64px);font-weight:800;line-height:1}
+.wrap{max-width:900px;margin:auto;padding:20px}
+.mem{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:12px}
+.mem .p{font-size:28px;font-weight:800;text-align:right;line-height:1}.mem .p small{display:block;font-size:12px;font-weight:600;color:var(--mute)}
+.ch{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.ch span{font-size:12px;border-radius:99px;padding:3px 10px;background:var(--g2);color:#0e7f49;font-weight:600}.ch span.no{background:#f1f3f2;color:var(--mute)}
+</style></head><body>
+<div class="hero2"><div class="in"><div class="row between"><a href="/me"><img src="/mapzy-logo.png" alt="mapzy — be found · be chosen"></a><span class="pill">My rewards</span></div><div id="top" style="margin-top:22px"></div></div></div>
+<div class="wrap" id="b"><p class="mute">Loading…</p></div>
+<div style="text-align:center;padding:20px;font-size:12px;color:var(--mute)">Mapzy Rewards · ENM Technologies Pvt. Ltd. · info@mapzy.ai</div>
+<script src="/common.js"></script>
+<script>
+{
+let D=null,id='';
+const B=h=>{$('#b').innerHTML=h};
+function login(msg){
+ $('#top').innerHTML='<h1 style="font-size:30px">All your rewards, in one place</h1><p style="color:#b8cdc1;max-width:560px">Points from every restaurant, salon, gym, store and café on Mapzy Rewards. Sign in with the mobile number or email you gave at the counter.</p>';
+ B((msg?'<p class="note">'+esc(msg)+'</p>':'')+'<form class="card" id="lf" style="max-width:440px"><label for="id" style="margin-top:0">Mobile number or email</label><input id="id" required autocomplete="username" placeholder="98XXXXXXXX or name@gmail.com"><button style="width:100%;margin-top:14px">Send me a code</button></form>');
+ $('#lf').onsubmit=async e=>{e.preventDefault();id=$('#id').value.trim();if(!id.includes('@'))id=cleanPhone(id);
+  try{const o=await api('/api/c/otp',{body:{id}});code(o)}catch(err){toast(err.message,true)}}}
+function code(o){
+ B('<form class="card" id="vf" style="max-width:440px"><h2>Enter your code</h2><p class="mute">We sent a 6-digit code to <b>'+esc(o.to)+'</b>.</p>'+(o.devCode?'<p class="note">Test mode (no SMS/email service connected): your code is <b>'+esc(o.devCode)+'</b></p>':'')+'<input id="code" class="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required aria-label="6-digit code"><button style="width:100%;margin-top:14px">Open my rewards</button><button type="button" class="ghost" id="bk" style="width:100%;margin-top:8px">Back</button></form>');
+ $('#code').focus();$('#bk').onclick=()=>login();
+ $('#vf').onsubmit=async e=>{e.preventDefault();try{await api('/api/c/verify',{body:{id,code:$('#code').value}});load()}catch(err){toast(err.message,true)}}}
+function render(){
+ const c=D.customer,M=D.memberships,total=M.reduce((a,m)=>a+m.points,0),ready=M.reduce((a,m)=>a+m.rewards.filter(r=>r.cost<=m.points).length,0);
+ $('#top').innerHTML='<div style="color:#b8cdc1">Hi '+esc((c.name||'').split(' ')[0])+' 👋 your total</div><div class="total">'+num(total)+' <span style="font-size:20px">points</span></div><div style="color:#cfe0d6;margin-top:8px">at '+M.length+' business'+(M.length===1?'':'es')+' · '+ready+' reward'+(ready===1?'':'s')+' ready to claim · '+num(M.reduce((a,m)=>a+m.visits,0))+' visits</div>';
+ const lab={join:'Joined',earn:'Earned',redeem:'Redeemed',bonus:'Birthday bonus'};
+ B('<h2>Your businesses</h2>'+(M.length?M.map(m=>{const nx=m.rewards.find(r=>r.cost>m.points),rd=m.rewards.filter(r=>r.cost<=m.points);
+  return '<div class="mem"><div class="row between" style="align-items:flex-start"><div class="biz"><div class="ic">'+esc(m.icon)+'</div><div><b>'+esc(m.name)+'</b> <span class="tag '+(m.tierIndex===1?'t1':m.tierIndex>=2?'t2':'')+'">'+esc(m.tier)+'</span><br><span class="small mute">'+esc(m.area)+' · '+m.visits+' visits · last '+ago(m.last)+'</span></div></div><div class="p">'+num(m.points)+'<small>points</small></div></div>'
+  +(nx?'<div class="prog light" style="margin-top:14px"><i style="width:'+Math.min(100,m.points/nx.cost*100)+'%"></i></div><div class="small mute">'+num(nx.cost-m.points)+' points to '+esc(nx.name)+'</div>':'')
+  +(rd.length?'<div class="ch">'+rd.map(r=>'<span>🎁 '+esc(r.name)+' — ready</span>').join('')+'</div>':'')
+  +(m.nextTier?'<div class="small mute" style="margin-top:6px">Spend '+inr(m.nextTier.need)+' more here to reach '+esc(m.nextTier.name)+' (earn ×'+m.nextTier.mult+')</div>':'')
+  +'<div style="margin-top:10px"><a href="/g/'+encodeURIComponent(m.slug)+'" class="small">Open '+esc(m.name)+' card →</a></div></div>'}).join(''):'<div class="card"><p class="mute">No memberships yet. Scan a Mapzy Rewards QR code at any business to start collecting.</p></div>')
+ +'<div class="grid g2" style="margin-top:24px;align-items:start"><div class="card"><h2>Recent activity</h2><div class="list" style="margin-top:8px">'+(D.activity.map(t=>'<div><span class="small"><b>'+esc(t.business)+'</b><br><span class="mute">'+esc(t.type==='redeem'?'Redeemed '+t.note:lab[t.type]||t.type)+(t.amount?' · '+inr(t.amount):'')+' · '+fdate(t.at)+'</span></span><b style="color:'+(t.pts<0?'var(--mute)':'var(--g)')+'">'+(t.pts>0?'+':'')+num(t.pts)+'</b></div>').join('')||'<p class="mute">Nothing yet.</p>')+'</div></div>'
+ +'<form class="card" id="pf"><h2>Your details & alerts</h2><label for="nm">Name</label><input id="nm" value="'+esc(c.name)+'"><label>Mobile</label><input value="'+esc(c.phone)+'" disabled><label for="em">Email</label><input id="em" type="email" value="'+esc(c.email)+'" placeholder="name@gmail.com"><label class="switch" style="margin-top:14px"><input type="checkbox" id="sm" '+(c.sms_ok?'checked':'')+'> SMS alerts for points & rewards</label><label class="switch" style="margin-top:8px"><input type="checkbox" id="ea" '+(c.email_ok?'checked':'')+'> Email alerts for points & rewards</label><button style="margin-top:14px">Save</button>'
+ +'<h3 style="margin-top:22px">Your personal link</h3><p class="small mute">Bookmark it — it opens this page on any phone. It\'s also in every SMS and email we send. Keep it private.</p><div class="link"><span>'+esc(c.link)+'</span><button type="button" class="ghost" id="cp">Copy</button></div><button type="button" class="ghost" id="so" style="margin-top:14px">Sign out</button></form></div>');
+ $('#cp').onclick=()=>copyText(c.link,'Link copied');
+ $('#so').onclick=async()=>{await api('/api/c/logout',{method:'POST'});login()};
+ $('#pf').onsubmit=async e=>{e.preventDefault();try{await api('/api/c/me',{method:'PUT',body:{name:$('#nm').value,email:$('#em').value,sms_ok:$('#sm').checked,email_ok:$('#ea').checked}});toast('Saved');load()}catch(err){toast(err.message,true)}}}
+async function load(){try{D=await api('/api/c/me');render()}catch(e){if(e.status===401)login(new URLSearchParams(location.search).get('expired')?'That link has expired — sign in with your number instead.':'');else B('<p class="mute">'+esc(e.message)+'</p>')}}
+load();
+}
+</script></body></html>

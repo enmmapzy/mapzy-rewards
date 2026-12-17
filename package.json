@@ -1,7 +1,7 @@
 {
   "name": "mapzy-rewards",
   "version": "1.0.0",
-  "description": "Mapzy Rewards — multi-restaurant loyalty SaaS by ENM Technologies",
+  "description": "Mapzy Rewards — multi-business loyalty SaaS by ENM Technologies",
   "main": "server.js",
   "scripts": { "start": "node server.js", "seed-demo": "node seed-demo.js" },
   "engines": { "node": ">=18" },
