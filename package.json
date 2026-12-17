@@ -3,11 +3,17 @@
   "version": "1.0.0",
   "description": "Mapzy Rewards — multi-business loyalty SaaS by ENM Technologies",
   "main": "server.js",
-  "scripts": { "start": "node server.js", "seed-demo": "node seed-demo.js" },
-  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node server.js",
+    "seed-demo": "node seed-demo.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "@vercel/functions": "^4.0.3",
     "bcryptjs": "^2.4.3",
-    "better-sqlite3": "^11.3.0",
     "cookie-parser": "^1.4.6",
     "express": "^4.21.0",
     "jsonwebtoken": "^9.0.2",

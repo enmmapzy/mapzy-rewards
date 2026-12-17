@@ -9,7 +9,7 @@ const { db } = require('./db');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = n => Math.round(n || 0).toLocaleString('en-IN');
 const base = () => process.env.BASE_URL || '';
-const outbox = () => { const d = path.join(process.env.DATA_DIR || path.join(__dirname, 'data'), 'outbox'); fs.mkdirSync(d, { recursive: true }); return d; };
+const outbox = () => { const d = process.env.VERCEL ? '/tmp/outbox' : path.join(process.env.DATA_DIR || path.join(__dirname, 'data'), 'outbox'); fs.mkdirSync(d, { recursive: true }); return d; };
 
 /* ---------------- email ---------------- */
 let transport = null;
@@ -125,8 +125,8 @@ function compose(event, d) {
 function notify(event, { customer, business, data }) {
   const d = { ...data, name: customer.name, token: customer.token, business: business ? business.name : '' };
   const m = compose(event, d);
-  const log = (channel, recipient, status, info = '') => db.prepare('INSERT INTO notifications (cid,rid,event,channel,recipient,status,info,at) VALUES (?,?,?,?,?,?,?,?)')
-    .run(customer.id || null, business ? business.id : null, event, channel, recipient, status, String(info).slice(0, 300), Date.now());
+  const log = (channel, recipient, status, info = '') => db.run('INSERT INTO notifications (cid,rid,event,channel,recipient,status,info,at) VALUES (?,?,?,?,?,?,?,?)',
+    customer.id || null, business ? business.id : null, event, channel, recipient, status, String(info).slice(0, 300), Date.now()).catch(e => console.error('notify log', e.message));
   const isOtp = event === 'otp';
   const wantEmail = customer.email && (isOtp ? data.via === 'email' : customer.email_ok && (!business || business.alert_email));
   const wantSms = customer.phone && (isOtp ? data.via === 'sms' : customer.sms_ok && (!business || business.alert_sms));
@@ -135,7 +135,14 @@ function notify(event, { customer, business, data }) {
     .then(r => log('email', customer.email, r.sent ? 'sent' : 'logged'), e => log('email', customer.email, 'failed', e.message)));
   if (wantSms) jobs.push(sendSMS(customer.phone, m.sms, event, { name: (customer.name || '').split(' ')[0], business: d.business, points: String(d.points ?? ''), balance: String(d.balance ?? ''), amount: String(d.amount ?? ''), reward: d.reward || '', link: `${base()}/c/${customer.token}`, otp: d.otp || '' })
     .then(r => log('sms', customer.phone, r.sent ? 'sent' : 'logged'), e => log('sms', customer.phone, 'failed', e.message)));
-  return Promise.all(jobs).catch(e => console.error('notify', e));
+  const all = Promise.all(jobs).catch(e => console.error('notify', e));
+  background(all);
+  return all;
+}
+// On Vercel the function is paused once the response is sent; waitUntil keeps it alive until alerts finish.
+function background(p) {
+  if (!process.env.VERCEL) return;
+  try { require('@vercel/functions').waitUntil(p); } catch (e) { /* not on Vercel */ }
 }
 
-module.exports = { notify, sendEmail, mailer, smsReady, compose, emailLayout };
+module.exports = { notify, sendEmail, mailer, smsReady, compose, emailLayout, background };

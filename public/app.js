@@ -183,7 +183,7 @@ function vReports() {
   <div class="grid g2" style="margin-top:16px"><div class="card"><h2>Email settings</h2>
   <label for="re">Send reports to (comma-separated)</label><input id="re" value="${esc(r.report_emails.split(',').join(', '))}" placeholder="owner@gmail.com, manager@gmail.com" ${owner ? '' : 'disabled'}>
   <label for="rh">Send every day at</label><select id="rh" ${owner ? '' : 'disabled'}>${hours}</select>
-  <label class="switch" style="margin-top:16px"><input type="checkbox" id="ron" ${r.report_on ? 'checked' : ''} ${owner ? '' : 'disabled'}> Daily report is on</label>
+  ${D.reportsDaily ? '<p class="small mute">Reports currently go out once a day at about 10 PM IST for every business.</p>' : ''}<label class="switch" style="margin-top:16px"><input type="checkbox" id="ron" ${r.report_on ? 'checked' : ''} ${owner ? '' : 'disabled'}> Daily report is on</label>
   ${owner ? `<div class="row" style="margin-top:18px"><button data-act="saveRep">Save</button><button class="ghost" data-act="testRep">Send a test report now</button></div>` : '<p class="small mute">Only the owner can change report settings.</p>'}
   <h3 style="margin-top:24px">Recently sent</h3><div class="list" id="rlog" style="margin-top:6px"><p class="mute small">Loading…</p></div></div>
   <div><h3 style="margin-bottom:10px">Today's report preview</h3><iframe class="preview" title="Report preview" src="${A('/reports/preview')}"></iframe></div></div>

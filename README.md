@@ -25,7 +25,34 @@ A multi-business loyalty platform: restaurants, cafés, salons, spas, gyms, jewe
 
 **Daily reports:** each owner sets the emails (Gmail or any inbox) and the time. The server checks every hour and sends each restaurant's report once a day. Owners can send a test report any time.
 
-## Run it locally (5 minutes)
+## Deploy on Vercel (recommended)
+
+The whole app runs as one Vercel Function; pages and images are served from `public/` by Vercel's CDN (see `vercel.json`).
+
+1. **Import the repo:** go to [vercel.com/new](https://vercel.com/new) → import `enmmapzy/mapzy-rewards`. Framework preset: *Express* (detected automatically). No build command needed.
+2. **Add a database (Turso, free tier):** in the Vercel project → **Storage** → **Create / Connect Database** → **Turso** (Marketplace). This adds `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` automatically. Tables are created on the first request.
+   *Alternatively* create a database at turso.tech and paste those two values under **Settings → Environment Variables**.
+3. **Add environment variables** (Settings → Environment Variables):
+
+   | Name | Value |
+   |---|---|
+   | `JWT_SECRET` | long random text (`openssl rand -hex 32`) — **required** |
+   | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | your Mapzy admin login (created on first start) |
+   | `BASE_URL` | `https://rewards.mapzy.ai` once your domain is connected (optional before that) |
+   | `CRON_SECRET` | any random text — protects the daily-report job |
+   | `NODE_ENV` | `production` |
+   | `SMTP_HOST` `SMTP_PORT` `SMTP_USER` `SMTP_PASS` `MAIL_FROM` | your Titan / Gmail mailbox (see Email below) |
+   | `SMS_PROVIDER` + provider keys | when your DLT registration is done (see SMS below) |
+
+4. **Deploy.** Then open `https://<your-project>.vercel.app/admin` and log in.
+5. **Custom domain:** Project → Settings → **Domains** → add `rewards.mapzy.ai` and create the CNAME record Vercel shows. Then set `BASE_URL` to it and redeploy — **before printing QR codes**, because QR codes contain this address.
+6. **Demo data (optional):** on your laptop, run `TURSO_DATABASE_URL=… TURSO_AUTH_TOKEN=… npm run seed-demo` with the same two values.
+
+**Daily reports on Vercel:** `vercel.json` schedules `/api/cron/reports?all=1` once a day at 16:30 UTC (**10 PM IST**), which works on the free Hobby plan — every business gets its report then. On **Vercel Pro** you can let each business pick its own hour: change the schedule to `"0 * * * *"`, the path to `/api/cron/reports`, and add the variable `REPORTS_HOURLY=1`.
+
+**Good to know on Vercel:** alerts are finished in the background after each response (`waitUntil`), files can't be saved to disk (test-mode emails go to `/tmp`, so connect SMTP), and the login rate-limit is per server instance.
+
+## Run it locally
 
 Needs Node.js 18 or newer.
 
@@ -50,7 +77,8 @@ The `.env` file is not loaded automatically: either export the variables in your
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | | First Mapzy admin, created on the very first start only |
 | `PORT` | `3000` | |
 | `TZ` | `Asia/Kolkata` | Time zone for "today" and report times |
-| `DATA_DIR` | `/data` | Where the SQLite database lives. Must be a persistent disk |
+| `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` | from Turso | Hosted database (required on Vercel). If empty off Vercel, a local file in `DATA_DIR` is used |
+| `DATA_DIR` | `/data` | Local database folder when not using Turso. Must be a persistent disk |
 | `SMTP_HOST` `SMTP_PORT` `SMTP_USER` `SMTP_PASS` `MAIL_FROM` | see below | Email for customer alerts, OTP codes and daily reports. If empty, emails are saved to `DATA_DIR/outbox/` |
 | `SMS_PROVIDER` | `msg91` / `fast2sms` / `twilio` | SMS for customer alerts and OTP codes. If empty, SMS go to `DATA_DIR/outbox/sms.log` and the OTP is shown on screen (**test mode — never leave empty in production**) |
 
@@ -78,9 +106,9 @@ Template texts to register (variables in `{#var#}` form for DLT):
 
 Every alert is logged; owners see them under **Reports & alerts**. Customers can switch SMS or email alerts off from their wallet, and owners can switch either channel off for their business in **Program**.
 
-## Deploy
+## Deploy on a normal server (instead of Vercel)
 
-Any host that runs Node.js with a persistent disk works: a VPS (DigitalOcean, AWS Lightsail, Hostinger VPS), Render, Railway or Fly.io.
+Any host that runs Node.js with a persistent disk works (it uses a local database file unless `TURSO_DATABASE_URL` is set): a VPS (DigitalOcean, AWS Lightsail, Hostinger VPS), Render, Railway or Fly.io.
 
 **With Docker:**
 ```bash
@@ -90,7 +118,7 @@ docker run -d -p 3000:3000 -v mapzy-data:/data --env-file .env --restart unless-
 
 **On a VPS without Docker:** install Node 20, copy this folder, `npm install --omit=dev`, then keep it running with `pm2 start server.js --name mapzy-rewards` and put Nginx/Caddy in front for HTTPS on `rewards.mapzy.ai`.
 
-**Backups:** copy `DATA_DIR/mapzy-rewards.db` daily (e.g. a cron job to S3/Google Drive). It holds every restaurant's data.
+**Backups:** on Turso, backups and point-in-time restore are built in. On your own server, copy `DATA_DIR/mapzy-rewards.db` daily.
 
 ## Onboarding a business (sales flow)
 
@@ -105,14 +133,14 @@ docker run -d -p 3000:3000 -v mapzy-data:/data --env-file .env --restart unless-
 - **Billing** — collect the monthly fee with Cashfree subscriptions and pause restaurants automatically when unpaid.
 - **Password reset by email** for owners and staff.
 - **POS integration** (Petpooja, Posist) so points are added automatically from the bill.
-- Move from SQLite to PostgreSQL when you pass ~500 restaurants or need several servers.
 
 ## Files
 
 ```
 server.js      API, logins, customers + OTP, QR images, hourly report job
 notify.js      Instant customer alerts (email + SMS) and OTP delivery
-db.js          SQLite tables and default program
+db.js          Database (Turso/libSQL), tables, migrations, business categories
+vercel.json    Vercel page routes + daily report cron
 report.js      Daily email report (HTML) and sending
 seed-demo.js   Sample restaurant for demos
 public/        Pages: index (login), admin, app (business dashboard), guest (QR page), me (customer wallet)

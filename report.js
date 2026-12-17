@@ -11,26 +11,27 @@ const num = n => Math.round(n || 0).toLocaleString('en-IN');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-function stats(rid, start, end) {
-  const q = (sql, ...a) => db.prepare(sql).get(rid, ...a);
-  return {
-    visits: q(`SELECT COUNT(*) c FROM txns WHERE rid=? AND type='earn' AND at>=? AND at<?`, start, end).c,
-    revenue: q(`SELECT COALESCE(SUM(amount),0) s FROM txns WHERE rid=? AND type='earn' AND at>=? AND at<?`, start, end).s,
-    joins: q(`SELECT COUNT(*) c FROM txns WHERE rid=? AND type='join' AND at>=? AND at<?`, start, end).c,
-    redeems: q(`SELECT COUNT(*) c FROM txns WHERE rid=? AND type='redeem' AND at>=? AND at<?`, start, end).c,
-    points: q(`SELECT COALESCE(SUM(pts),0) s FROM txns WHERE rid=? AND pts>0 AND at>=? AND at<?`, start, end).s
-  };
+async function stats(rid, start, end) {
+  const q = (sql, ...a) => db.get(sql, rid, ...a);
+  const [v, r, j, d, p] = await Promise.all([
+    q(`SELECT COUNT(*) c FROM txns WHERE rid=? AND type='earn' AND at>=? AND at<?`, start, end),
+    q(`SELECT COALESCE(SUM(amount),0) s FROM txns WHERE rid=? AND type='earn' AND at>=? AND at<?`, start, end),
+    q(`SELECT COUNT(*) c FROM txns WHERE rid=? AND type='join' AND at>=? AND at<?`, start, end),
+    q(`SELECT COUNT(*) c FROM txns WHERE rid=? AND type='redeem' AND at>=? AND at<?`, start, end),
+    q(`SELECT COALESCE(SUM(pts),0) s FROM txns WHERE rid=? AND pts>0 AND at>=? AND at<?`, start, end)
+  ]);
+  return { visits: v.c, revenue: r.s, joins: j.c, redeems: d.c, points: p.s };
 }
 
-function buildReport(r, date = new Date()) {
+async function buildReport(r, date = new Date()) {
   const start = new Date(date); start.setHours(0, 0, 0, 0);
   const s0 = start.getTime(), s1 = s0 + DAY;
-  const today = stats(r.id, s0, s1);
-  const week = stats(r.id, s0 - 6 * DAY, s1);
-  const totals = db.prepare(`SELECT COUNT(*) members, COALESCE(SUM(spend),0) spend, SUM(visits>1) repeaters, SUM(visits>0) visited FROM members WHERE rid=?`).get(r.id);
-  const top = db.prepare(`SELECT m.name, SUM(t.amount) amt, SUM(t.pts) pts FROM txns t JOIN members m ON m.id=t.mid WHERE t.rid=? AND t.type='earn' AND t.at>=? AND t.at<? GROUP BY t.mid ORDER BY amt DESC LIMIT 5`).all(r.id, s0, s1);
+  const today = await stats(r.id, s0, s1);
+  const week = await stats(r.id, s0 - 6 * DAY, s1);
+  const totals = await db.get(`SELECT COUNT(*) members, COALESCE(SUM(spend),0) spend, SUM(visits>1) repeaters, SUM(visits>0) visited FROM members WHERE rid=?`, r.id);
+  const top = await db.all(`SELECT m.name, SUM(t.amount) amt, SUM(t.pts) pts FROM txns t JOIN members m ON m.id=t.mid WHERE t.rid=? AND t.type='earn' AND t.at>=? AND t.at<? GROUP BY t.mid ORDER BY amt DESC LIMIT 5`, r.id, s0, s1);
   const md = `-${String(new Date(s1).getMonth() + 1).padStart(2, '0')}-${String(new Date(s1).getDate()).padStart(2, '0')}`;
-  const bdays = db.prepare(`SELECT name, phone FROM members WHERE rid=? AND bday LIKE ?`).all(r.id, '%' + md);
+  const bdays = await db.all(`SELECT name, phone FROM members WHERE rid=? AND bday LIKE ?`, r.id, '%' + md);
   const repeat = totals.visited ? Math.round((totals.repeaters / totals.visited) * 100) : 0;
   const dateStr = start.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -61,10 +62,10 @@ ${bdays.length ? `<div style="font-size:15px;font-weight:700;margin:22px 0 6px">
 async function sendReport(r, opts = {}) {
   const to = (opts.to || r.report_emails || '').split(',').map(s => s.trim()).filter(Boolean);
   if (!to.length) throw new Error('No report email set');
-  const { subject, html, day } = buildReport(r, opts.date);
+  const { subject, html, day } = await buildReport(r, opts.date);
   const t = mailer();
   if (!t) {
-    const out = path.join(process.env.DATA_DIR || path.join(__dirname, 'data'), 'outbox');
+    const out = process.env.VERCEL ? '/tmp/outbox' : path.join(process.env.DATA_DIR || path.join(__dirname, 'data'), 'outbox');
     fs.mkdirSync(out, { recursive: true });
     const f = path.join(out, `${r.slug}-${day}-${Date.now()}.html`);
     fs.writeFileSync(f, html);
@@ -75,17 +76,19 @@ async function sendReport(r, opts = {}) {
 }
 
 // Called every hour: sends each restaurant's report once a day at its chosen hour.
-async function runDue(now = new Date()) {
+// all=true sends every business's report now (used by the once-a-day Vercel Hobby cron);
+// otherwise only businesses whose chosen hour is the current hour (hourly cron on Vercel Pro or a normal server).
+async function runDue(now = new Date(), all = false) {
   const hour = now.getHours();
-  const rows = db.prepare(`SELECT * FROM restaurants WHERE active=1 AND report_on=1 AND report_hour=? AND report_emails<>''`).all(hour);
+  const rows = await db.all(`SELECT * FROM restaurants WHERE active=1 AND report_on=1 AND report_emails<>''` + (all ? '' : ' AND report_hour=?'), ...(all ? [] : [hour]));
   for (const r of rows) {
     const day = dayKey(now);
-    if (db.prepare('SELECT 1 FROM report_log WHERE rid=? AND day=?').get(r.id, day)) continue;
+    if (await db.get('SELECT 1 FROM report_log WHERE rid=? AND day=?', r.id, day)) continue;
     try {
       await sendReport(r, { date: now });
-      db.prepare('INSERT OR REPLACE INTO report_log VALUES (?,?,?,?,?)').run(r.id, day, Date.now(), 1, '');
+      await db.run('INSERT OR REPLACE INTO report_log VALUES (?,?,?,?,?)', r.id, day, Date.now(), 1, '');
     } catch (e) {
-      db.prepare('INSERT OR REPLACE INTO report_log VALUES (?,?,?,?,?)').run(r.id, day, Date.now(), 0, String(e.message).slice(0, 300));
+      await db.run('INSERT OR REPLACE INTO report_log VALUES (?,?,?,?,?)', r.id, day, Date.now(), 0, String(e.message).slice(0, 300));
       console.error('Report failed for', r.slug, e.message);
     }
   }

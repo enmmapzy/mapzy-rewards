@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/admin", "destination": "/admin.html" },
+    { "source": "/b/:slug", "destination": "/app.html" },
+    { "source": "/r/:slug", "destination": "/app.html" },
+    { "source": "/g/:slug", "destination": "/guest.html" },
+    { "source": "/me", "destination": "/me.html" },
+    { "source": "/demo", "destination": "/demo.html" }
+  ],
+  "crons": [
+    { "path": "/api/cron/reports?all=1", "schedule": "30 16 * * *" }
+  ]
+}
